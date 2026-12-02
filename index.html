@@ -375,7 +375,7 @@ function mostrarGuardado(offlineMsg) {
     } else if (offlineMsg) {
       setStatus('Sin conexión — usando el último TC guardado (' + fechaBonita(data.day) + ')', 'warn');
     } else {
-      setStatus('Actualizado ' + fechaBonita(data.day) + ' · ' + data.source, 'ok');
+      setStatus('Actualizado ' + fechaBonita(data.day) + ' · ' + data.source + (data.fecha ? ' (del ' + fechaBonita(data.fecha) + ')' : ''), 'ok');
     }
   } else {
     setStatus('Sin tipo de cambio guardado — conéctate a internet o captúralo manualmente', 'warn');
@@ -390,6 +390,16 @@ function conTimeout(url, ms) {
 }
 
 async function obtenerTC() {
+  // Fuente 0: FIX de Banxico (a través de la función /api/fix de Vercel)
+  if (location.protocol.startsWith('http')) {
+    try {
+      const r = await conTimeout('/api/fix', 8000);
+      if (r.ok) {
+        const j = await r.json();
+        if (j && j.rate > 0) return {rate: j.rate, source: 'Banxico FIX', fecha: j.fecha || null};
+      }
+    } catch (e) {}
+  }
   // Fuente 1
   try {
     const r = await conTimeout('https://open.er-api.com/v6/latest/USD', 8000);
@@ -413,7 +423,7 @@ async function actualizarTC() {
   btn.disabled = false;
   if (res) {
     const rate = Math.round(res.rate * 10000) / 10000;
-    guardarTC({rate, day: hoy(), source: res.source, manual: false});
+    guardarTC({rate, day: hoy(), source: res.source, fecha: res.fecha || null, manual: false});
     mostrarGuardado(false);
   } else {
     mostrarGuardado(true);

@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el dispositivo para que abra sin internet.
 // Cambia el número de versión cuando actualices index.html para forzar la actualización.
-const CACHE = 'calculadora-utilidad-v1';
+const CACHE = 'calculadora-utilidad-v2';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -30,7 +30,10 @@ self.addEventListener('fetch', (e) => {
 
   // Las consultas del tipo de cambio (otros dominios) van directo a internet;
   // la app ya maneja el caso sin conexión con el último valor guardado.
-  if (new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  // El tipo de cambio siempre se pide fresco a la red
+  if (url.pathname.startsWith('/api/')) return;
 
   // Primero lo guardado, y se actualiza en segundo plano.
   e.respondWith(
