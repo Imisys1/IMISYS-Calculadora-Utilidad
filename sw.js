@@ -1,6 +1,6 @@
 // Service worker: guarda la app en el dispositivo para que abra sin internet.
 // Cambia el número de versión cuando actualices index.html para forzar la actualización.
-const CACHE = 'calculadora-utilidad-v2';
+const CACHE = 'calculadora-utilidad-v3';
 const ARCHIVOS = [
   './',
   './index.html',

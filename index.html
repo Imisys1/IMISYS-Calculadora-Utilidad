@@ -348,7 +348,7 @@ function recalcular() { calcularPrecio(); calcularMargen(); }
 // ---------- Tipo de cambio diario ----------
 const TC_KEY = 'tc_usd_mxn';
 
-function hoy() { return new Date().toLocaleDateString('en-CA'); } // YYYY-MM-DD local
+function hoy(ahora) { return (ahora || new Date()).toLocaleDateString('en-CA'); } // YYYY-MM-DD local
 function fechaBonita(dia) {
   if (!dia) return '';
   const [y, m, d] = dia.split('-').map(Number);
@@ -383,6 +383,31 @@ function mostrarGuardado(offlineMsg) {
   recalcular();
 }
 
+// Fecha y hora actuales en Ciudad de México (el FIX se publica ~12:00 hora de CDMX)
+function mxAhora(ahora) {
+  const p = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(ahora || new Date());
+  const g = t => p.find(x => x.type === t).value;
+  return {fecha: g('year') + '-' + g('month') + '-' + g('day'), minutos: parseInt(g('hour'), 10) * 60 + parseInt(g('minute'), 10)};
+}
+
+// ¿Conviene volver a consultar el tipo de cambio?
+function necesitaActualizar(data, ahora) {
+  ahora = ahora || new Date();
+  if (!data || !(data.rate > 0)) return true;
+  if (data.day !== hoy(ahora)) return true;           // el guardado no es de hoy
+  if (data.manual) return false;                      // lo capturaste a mano hoy: se respeta
+  // Para no consultar en cada apertura: máximo una vez cada 30 minutos
+  if (ahora.getTime() - (data.checkedAt || 0) < 30 * 60 * 1000) return false;
+  if (data.source !== 'Banxico FIX') return true;     // quedó un respaldo: reintentar Banxico
+  const mx = mxAhora(ahora);
+  // Ya pasó la publicación del FIX (12:30 CDMX) y el guardado es de un día anterior
+  if (mx.minutos >= 12 * 60 + 30 && data.fecha && data.fecha < mx.fecha) return true;
+  return false;
+}
+
 function conTimeout(url, ms) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
@@ -415,17 +440,23 @@ async function obtenerTC() {
   return null;
 }
 
+let consultandoTC = false;
 async function actualizarTC() {
+  if (consultandoTC) return;
+  consultandoTC = true;
   const btn = $('tcBtn');
   btn.disabled = true;
   setStatus('Actualizando…');
   const res = await obtenerTC();
   btn.disabled = false;
+  consultandoTC = false;
   if (res) {
     const rate = Math.round(res.rate * 10000) / 10000;
-    guardarTC({rate, day: hoy(), source: res.source, fecha: res.fecha || null, manual: false});
+    guardarTC({rate, day: hoy(), source: res.source, fecha: res.fecha || null, manual: false, checkedAt: Date.now()});
     mostrarGuardado(false);
   } else {
+    const previo = leerTC();
+    if (previo && previo.rate) { previo.checkedAt = Date.now(); guardarTC(previo); }
     mostrarGuardado(true);
   }
 }
@@ -446,12 +477,16 @@ window.addEventListener('online', actualizarTC);
 (function init() {
   const data = leerTC();
   mostrarGuardado(false);
-  const esDeHoy = data && data.day === hoy();
-  if (!esDeHoy) {
+  if (necesitaActualizar(data)) {
     if (navigator.onLine) actualizarTC();
     else mostrarGuardado(true);
   }
 })();
+
+// Si la app se queda abierta y vuelves a ella, revisa si ya salió un FIX nuevo
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && navigator.onLine && necesitaActualizar(leerTC())) actualizarTC();
+});
 
 recalcular();
 
