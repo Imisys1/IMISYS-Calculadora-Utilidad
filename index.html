@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>Calculadora de Utilidad y Flete</title>
+
+<!-- Hace que se abra como app (sin barra de navegador) al agregarla a la pantalla de inicio -->
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Utilidad+Flete">
+<meta name="theme-color" content="#0f172a">
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    margin: 0;
+    padding: 20px;
+    min-height: 100vh;
+  }
+  .container { max-width: 480px; margin: 0 auto; }
+  h1 {
+    font-size: 20px;
+    text-align: center;
+    margin-bottom: 4px;
+    color: #f8fafc;
+  }
+  .subtitle {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 13px;
+    margin-bottom: 20px;
+  }
+  .tabs {
+    display: flex;
+    background: #1e293b;
+    border-radius: 12px;
+    padding: 4px;
+    margin-bottom: 20px;
+  }
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 10px;
+    border-radius: 9px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    color: #94a3b8;
+    transition: all 0.2s;
+    user-select: none;
+  }
+  .tab.active { background: #10b981; color: #052e16; }
+  .card {
+    background: #1e293b;
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .field { margin-bottom: 16px; }
+  label {
+    display: block;
+    font-size: 13px;
+    color: #94a3b8;
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+  input[type="number"], select {
+    width: 100%;
+    padding: 12px 14px;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    color: #f8fafc;
+    font-size: 16px;
+  }
+  input[type="number"]:focus, select:focus { outline: none; border-color: #10b981; }
+  .result-box {
+    background: #052e16;
+    border: 1px solid #10b981;
+    border-radius: 12px;
+    padding: 16px;
+    margin-top: 4px;
+  }
+  .result-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 6px 0;
+    font-size: 14px;
+    gap: 12px;
+  }
+  .result-row.main {
+    font-size: 20px;
+    font-weight: 700;
+    color: #34d399;
+    border-top: 1px solid #14532d;
+    margin-top: 8px;
+    padding-top: 10px;
+  }
+  .result-row.sub { font-size: 13px; color: #6ee7b7; }
+  .result-label { color: #94a3b8; }
+  .hidden { display: none; }
+  .hint { font-size: 12px; color: #64748b; margin-top: 4px; }
+
+  /* Tipo de cambio */
+  .tc-card { border: 1px solid #334155; }
+  .tc-row { display: flex; gap: 8px; align-items: stretch; }
+  .tc-row input { flex: 1; }
+  .btn {
+    background: #10b981;
+    color: #052e16;
+    border: none;
+    border-radius: 10px;
+    padding: 0 16px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.6; }
+  .tc-status { font-size: 12px; margin-top: 8px; color: #94a3b8; }
+  .tc-status.ok { color: #34d399; }
+  .tc-status.warn { color: #fbbf24; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Calculadora de Utilidad + Flete</h1>
+  <div class="subtitle">Para tus cotizaciones</div>
+
+  <!-- TIPO DE CAMBIO -->
+  <div class="card tc-card">
+    <label for="tc">Tipo de cambio USD → MXN (del día)</label>
+    <div class="tc-row">
+      <input type="number" id="tc" placeholder="0.0000" step="0.0001" inputmode="decimal">
+      <button class="btn" id="tcBtn" type="button">Actualizar</button>
+    </div>
+    <div class="tc-status" id="tcStatus">Cargando tipo de cambio…</div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="precio">Calcular precio</div>
+    <div class="tab" data-tab="margen">Calcular % utilidad</div>
+  </div>
+
+  <!-- TAB 1: costo + flete + importación + margen -> precio de venta -->
+  <div id="tab-precio" class="card">
+    <div class="field">
+      <label>Moneda del costo y flete</label>
+      <select id="p_moneda">
+        <option value="MXN">Pesos (MXN)</option>
+        <option value="USD">Dólares (USD)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Costo del producto</label>
+      <input type="number" id="p_costo" placeholder="0.00" step="0.01" inputmode="decimal">
+    </div>
+    <div class="field">
+      <label>Flete / envío</label>
+      <input type="number" id="p_flete" placeholder="0.00" step="0.01" inputmode="decimal">
+    </div>
+    <div class="field">
+      <label>% de importación</label>
+      <input type="number" id="p_importacion" placeholder="0" step="0.1" inputmode="decimal">
+      <div class="hint">Se aplica sobre costo + flete</div>
+    </div>
+    <div class="field">
+      <label>% de utilidad deseado</label>
+      <input type="number" id="p_margen" placeholder="30" step="0.1" inputmode="decimal">
+      <div class="hint">Sobre el costo total</div>
+    </div>
+
+    <div class="result-box">
+      <div class="result-row" id="p_rowOrig">
+        <span class="result-label">Costo + flete (USD)</span>
+        <span id="p_costoFleteOrig">US$0.00</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">Costo + flete (MXN)</span>
+        <span id="p_costoFlete">$0.00</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">Importación ($)</span>
+        <span id="p_importacionMonto">$0.00</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">Costo total (MXN)</span>
+        <span id="p_costoTotal">$0.00</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">Utilidad ($)</span>
+        <span id="p_utilidadMonto">$0.00</span>
+      </div>
+      <div class="result-row main">
+        <span>Precio de venta</span>
+        <span id="p_precioVenta">$0.00</span>
+      </div>
+      <div class="result-row sub">
+        <span>Equivalente en USD</span>
+        <span id="p_precioUSD">US$0.00</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: costo + flete + importación + precio de venta -> % utilidad -->
+  <div id="tab-margen" class="card hidden">
+    <div class="field">
+      <label>Moneda del costo y flete</label>
+      <select id="m_moneda">
+        <option value="MXN">Pesos (MXN)</option>
+        <option value="USD">Dólares (USD)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Costo del producto</label>
+      <input type="number" id="m_costo" placeholder="0.00" step="0.01" inputmode="decimal">
+    </div>
+    <div class="field">
+      <label>Flete / envío</label>
+      <input type="number" id="m_flete" placeholder="0.00" step="0.01" inputmode="decimal">
+    </div>
+    <div class="field">
+      <label>% de importación</label>
+      <input type="number" id="m_importacion" placeholder="0" step="0.1" inputmode="decimal">
+      <div class="hint">Se aplica sobre costo + flete</div>
+    </div>
+    <div class="field">
+      <label>Precio de venta (MXN)</label>
+      <input type="number" id="m_precio" placeholder="0.00" step="0.01" inputmode="decimal">
+    </div>
+
+    <div class="result-box">
+      <div class="result-row" id="m_rowOrig">
+        <span class="result-label">Costo + flete (USD)</span>
+        <span id="m_costoFleteOrig">US$0.00</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">Costo + flete (MXN)</span>
+        <span id="m_costoFlete">$0.00</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">Importación ($)</span>
+        <span id="m_importacionMonto">$0.00</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">Costo total (MXN)</span>
+        <span id="m_costoTotal">$0.00</span>
+      </div>
+      <div class="result-row">
+        <span class="result-label">Utilidad ($)</span>
+        <span id="m_utilidadMonto">$0.00</span>
+      </div>
+      <div class="result-row main">
+        <span>% de utilidad</span>
+        <span id="m_porcentaje">0%</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function fmt(n) {
+  if (isNaN(n)) n = 0;
+  return '$' + n.toLocaleString('es-MX', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+function fmtUSD(n) {
+  if (isNaN(n)) n = 0;
+  return 'US$' + n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+function num(id) { return parseFloat($(id).value) || 0; }
+function getRate() { return num('tc'); }
+function toMXN(amount, moneda) { return moneda === 'USD' ? amount * getRate() : amount; }
+
+// ---------- Tabs ----------
+const tabs = document.querySelectorAll('.tab');
+tabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    tabs.forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    $('tab-precio').classList.add('hidden');
+    $('tab-margen').classList.add('hidden');
+    $('tab-' + tab.dataset.tab).classList.remove('hidden');
+  });
+});
+
+// ---------- Tab 1: precio de venta ----------
+function calcularPrecio() {
+  const moneda = $('p_moneda').value;
+  const costoFleteOrig = num('p_costo') + num('p_flete');
+  const costoFlete = toMXN(costoFleteOrig, moneda);
+  const importacionMonto = costoFlete * (num('p_importacion') / 100);
+  const costoTotal = costoFlete + importacionMonto;
+  const precioVenta = costoTotal * (1 + num('p_margen') / 100);
+  const utilidad = precioVenta - costoTotal;
+  const rate = getRate();
+
+  $('p_rowOrig').classList.toggle('hidden', moneda !== 'USD');
+  $('p_costoFleteOrig').textContent = fmtUSD(costoFleteOrig);
+  $('p_costoFlete').textContent = fmt(costoFlete);
+  $('p_importacionMonto').textContent = fmt(importacionMonto);
+  $('p_costoTotal').textContent = fmt(costoTotal);
+  $('p_utilidadMonto').textContent = fmt(utilidad);
+  $('p_precioVenta').textContent = fmt(precioVenta);
+  $('p_precioUSD').textContent = fmtUSD(rate > 0 ? precioVenta / rate : 0);
+}
+['p_moneda', 'p_costo', 'p_flete', 'p_importacion', 'p_margen'].forEach(id => {
+  $(id).addEventListener('input', calcularPrecio);
+  $(id).addEventListener('change', calcularPrecio);
+});
+
+// ---------- Tab 2: % de utilidad ----------
+function calcularMargen() {
+  const moneda = $('m_moneda').value;
+  const costoFleteOrig = num('m_costo') + num('m_flete');
+  const costoFlete = toMXN(costoFleteOrig, moneda);
+  const importacionMonto = costoFlete * (num('m_importacion') / 100);
+  const costoTotal = costoFlete + importacionMonto;
+  const utilidad = num('m_precio') - costoTotal;
+  const porcentaje = costoTotal > 0 ? (utilidad / costoTotal) * 100 : 0;
+
+  $('m_rowOrig').classList.toggle('hidden', moneda !== 'USD');
+  $('m_costoFleteOrig').textContent = fmtUSD(costoFleteOrig);
+  $('m_costoFlete').textContent = fmt(costoFlete);
+  $('m_importacionMonto').textContent = fmt(importacionMonto);
+  $('m_costoTotal').textContent = fmt(costoTotal);
+  $('m_utilidadMonto').textContent = fmt(utilidad);
+  $('m_porcentaje').textContent = porcentaje.toFixed(1) + '%';
+}
+['m_moneda', 'm_costo', 'm_flete', 'm_importacion', 'm_precio'].forEach(id => {
+  $(id).addEventListener('input', calcularMargen);
+  $(id).addEventListener('change', calcularMargen);
+});
+
+function recalcular() { calcularPrecio(); calcularMargen(); }
+
+// ---------- Tipo de cambio diario ----------
+const TC_KEY = 'tc_usd_mxn';
+
+function hoy() { return new Date().toLocaleDateString('en-CA'); } // YYYY-MM-DD local
+function fechaBonita(dia) {
+  if (!dia) return '';
+  const [y, m, d] = dia.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('es-MX', {day: 'numeric', month: 'short', year: 'numeric'});
+}
+function leerTC() {
+  try { return JSON.parse(localStorage.getItem(TC_KEY)); } catch (e) { return null; }
+}
+function guardarTC(data) {
+  try { localStorage.setItem(TC_KEY, JSON.stringify(data)); } catch (e) {}
+}
+function setStatus(texto, clase) {
+  const el = $('tcStatus');
+  el.textContent = texto;
+  el.className = 'tc-status' + (clase ? ' ' + clase : '');
+}
+
+function mostrarGuardado(offlineMsg) {
+  const data = leerTC();
+  if (data && data.rate) {
+    $('tc').value = data.rate;
+    if (data.manual) {
+      setStatus('Capturado manualmente (' + fechaBonita(data.day) + ')', 'warn');
+    } else if (offlineMsg) {
+      setStatus('Sin conexión — usando el último TC guardado (' + fechaBonita(data.day) + ')', 'warn');
+    } else {
+      setStatus('Actualizado ' + fechaBonita(data.day) + ' · ' + data.source, 'ok');
+    }
+  } else {
+    setStatus('Sin tipo de cambio guardado — conéctate a internet o captúralo manualmente', 'warn');
+  }
+  recalcular();
+}
+
+function conTimeout(url, ms) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, {signal: ctrl.signal, cache: 'no-store'}).finally(() => clearTimeout(t));
+}
+
+async function obtenerTC() {
+  // Fuente 1
+  try {
+    const r = await conTimeout('https://open.er-api.com/v6/latest/USD', 8000);
+    const j = await r.json();
+    if (j && j.rates && j.rates.MXN) return {rate: j.rates.MXN, source: 'open.er-api.com'};
+  } catch (e) {}
+  // Fuente 2 (respaldo)
+  try {
+    const r = await conTimeout('https://api.frankfurter.app/latest?from=USD&to=MXN', 8000);
+    const j = await r.json();
+    if (j && j.rates && j.rates.MXN) return {rate: j.rates.MXN, source: 'frankfurter.app (BCE)'};
+  } catch (e) {}
+  return null;
+}
+
+async function actualizarTC() {
+  const btn = $('tcBtn');
+  btn.disabled = true;
+  setStatus('Actualizando…');
+  const res = await obtenerTC();
+  btn.disabled = false;
+  if (res) {
+    const rate = Math.round(res.rate * 10000) / 10000;
+    guardarTC({rate, day: hoy(), source: res.source, manual: false});
+    mostrarGuardado(false);
+  } else {
+    mostrarGuardado(true);
+  }
+}
+
+// Si el usuario escribe el TC a mano, se respeta y se guarda
+$('tc').addEventListener('input', () => {
+  const rate = parseFloat($('tc').value);
+  if (rate > 0) {
+    guardarTC({rate, day: hoy(), source: 'manual', manual: true});
+    setStatus('Capturado manualmente (' + fechaBonita(hoy()) + ')', 'warn');
+  }
+  recalcular();
+});
+$('tcBtn').addEventListener('click', actualizarTC);
+window.addEventListener('online', actualizarTC);
+
+// Arranque: muestra lo guardado y, si no es de hoy, intenta actualizar
+(function init() {
+  const data = leerTC();
+  mostrarGuardado(false);
+  const esDeHoy = data && data.day === hoy();
+  if (!esDeHoy) {
+    if (navigator.onLine) actualizarTC();
+    else mostrarGuardado(true);
+  }
+})();
+
+recalcular();
+
+// ---------- Instalación como app / uso sin internet ----------
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
